@@ -5,7 +5,7 @@ export interface ScrapedPost {
   id: string;
   caption: string;
   createdAt: string; // ISO
-  media: { type: "video" | "image"; url: string; fallback?: string }[];
+  media: { type: "video" | "image"; url: string; fallback?: string; token?: string }[];
 }
 
 const headers = () => ({ Authorization: `Bearer ${process.env.BRIGHTDATA_API_KEY}`, "Content-Type": "application/json" });
@@ -66,7 +66,7 @@ export async function scrapeLatest(usernames: string[], perUser: number): Promis
     const media: ScrapedPost["media"] = images.length
       ? images.map((url) => ({ type: "image", url }))
       : it.video_url
-        ? [{ type: "video", url: it.video_url, fallback: it.cdn_url }]
+        ? [{ type: "video", url: it.video_url, fallback: it.cdn_url, token: it.tt_chain_token }]
         : [];
     if (!media.length) continue;
 
@@ -88,21 +88,23 @@ async function waitForSnapshot(id: string): Promise<any[]> {
   throw new Error("Bright Data snapshot time par tayyar nahi hua");
 }
 
-export async function download(url: string, fallback?: string): Promise<Buffer> {
+export async function download(url: string, fallback?: string, token?: string): Promise<Buffer> {
   try {
-    return await fetchBuffer(url);
+    return await fetchBuffer(url, token);
   } catch (err) {
     if (!fallback) throw err;
-    return fetchBuffer(fallback);
+    return fetchBuffer(fallback, token);
   }
 }
 
-async function fetchBuffer(url: string): Promise<Buffer> {
+async function fetchBuffer(url: string, token?: string): Promise<Buffer> {
   // TikTok CDN plain request ko 403 deta hai, isliye normal browser jaise headers
   const res = await fetch(url, {
     headers: {
       "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36",
       Referer: "https://www.tiktok.com/",
+      // webapp CDN URL ko ye cookie chahiye (Bright Data isay output me deta hai)
+      ...(token ? { Cookie: `tt_chain_token=${token}` } : {}),
     },
   });
   if (!res.ok) throw new Error(`download failed ${res.status} (${new URL(url).host})`);
